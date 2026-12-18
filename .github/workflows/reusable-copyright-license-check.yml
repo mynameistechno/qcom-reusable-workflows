@@ -12,8 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout PR head
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0    # Full history so we can diff properly.
                             # On pull_request events, actions/checkout fetches
                             # refs/pull/N/merge whose parents are base.sha and
@@ -24,7 +25,16 @@ jobs:
         id: shas
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
+          # Credentials are not persisted by the checkout, so the token is given to
+          # this fetch only (needed for private repositories), through the
+          # environment rather than the command line or .git/config.
+          auth=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
+          echo "::add-mask::${auth}"
+          GIT_CONFIG_COUNT=1 \
+          GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader" \
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
           git fetch --no-tags --prune origin \
             "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
 
@@ -44,7 +54,7 @@ jobs:
           head -n 100 pr.patch
 
       - name: Run Copyright License Check Action
-        uses: qualcomm/copyright-license-checker-action@ad0c1d22c71d85972d26ec2c72074faaad9bb0df
+        uses: qualcomm/copyright-license-checker-action@35a56748720a2bc04c28932a813fb9a337edcee3 # v2.0.3
         with:
           patch_file: pr.patch
           repo_name: ${{ github.repository }}

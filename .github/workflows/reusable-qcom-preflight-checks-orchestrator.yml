@@ -14,12 +14,13 @@ on:
       enable-repolinter-check:
         required: false
         type: boolean
-        default: true
+        default: false
+        description: 'Deprecated: set true only while migrating to enable-repo-policy-check'
       repolint-config-path:
         required: false
         type: string
         default: "repolint.json"
-        description: 'Path to a local repolinter ruleset override, relative to repo root'
+        description: 'Deprecated: path to a local repolinter ruleset override, relative to repo root'
       enable-repo-policy-check:
         required: false
         type: boolean
@@ -36,6 +37,16 @@ on:
         required: false
         type: boolean
         default: true
+      enable-dependency-confusion-scan:
+        required: false
+        type: boolean
+        default: true
+        description: 'Scan dependency manifests for dependency confusion and supply-chain risks with omni-audit (public repositories only)'
+      dependency-confusion-scan-options:
+        required: false
+        type: string
+        default: ''
+        description: 'Extra omni-audit CLI options, separated by whitespace, e.g., "--exclude tests/fixtures --safe-namespace @my-org/*"'
       enable-commit-msg-check:
         required: false
         type: boolean
@@ -59,9 +70,18 @@ jobs:
   semgrep-scan:
     if: ${{ inputs.enable-semgrep-scan }}
     name: Semgrep Scan
-    uses: ./.github/workflows/reusable-semgrep-scan.yml
+    uses: $/.github/workflows/reusable-semgrep-scan.yml
     with:
       semgrep-cli-options: ${{ inputs.semgrep-cli-options }}
+    permissions:
+      contents: read
+      security-events: write
+
+  # Deliberately NO enable-zizmor-scan input: admins control this via the
+  # enterprise custom property Require-actions-security-scan.
+  zizmor-scan:
+    name: Zizmor Scan
+    uses: $/.github/workflows/reusable-zizmor-scan.yml
     permissions:
       contents: read
       security-events: write
@@ -69,14 +89,24 @@ jobs:
   dependency-review:
     if: ${{ inputs.enable-dependency-review }}
     name: Dependency Review
-    uses: ./.github/workflows/reusable-dependency-review.yml
+    uses: $/.github/workflows/reusable-dependency-review.yml
     permissions:
       contents: read
 
+  dependency-confusion-scan:
+    if: ${{ inputs.enable-dependency-confusion-scan }}
+    name: Dependency Confusion Scan
+    uses: $/.github/workflows/reusable-dependency-confusion-scan.yml
+    with:
+      dependency-confusion-scan-options: ${{ inputs.dependency-confusion-scan-options }}
+    permissions:
+      contents: read          # check out the repository
+      security-events: write  # upload SARIF and read code scanning alerts
+
   repolinter-check:
     if: ${{ inputs.enable-repolinter-check }}
-    name: Repolinter Check
-    uses: ./.github/workflows/reusable-repolinter-check.yml
+    name: Repolinter Check (deprecated)
+    uses: $/.github/workflows/reusable-repolinter-check.yml
     with:
       repolint-config-path: ${{ inputs.repolint-config-path }}
     permissions:
@@ -85,28 +115,28 @@ jobs:
   repo-policy-check:
     if: ${{ inputs.enable-repo-policy-check }}
     name: Repository Policy Check
-    uses: ./.github/workflows/reusable-repo-policy-check.yml
+    uses: $/.github/workflows/reusable-repo-policy-check.yml
     permissions:
       contents: read
 
   copyright-license-check:
     if: ${{ inputs.enable-copyright-license-check }}
     name: Copyright and License Check
-    uses: ./.github/workflows/reusable-copyright-license-check.yml
+    uses: $/.github/workflows/reusable-copyright-license-check.yml
     permissions:
       contents: read
 
   commit-email-check:
     if: ${{ inputs.enable-commit-email-check }}
     name: Commit Email Check
-    uses: ./.github/workflows/reusable-commit-emails-check.yml
+    uses: $/.github/workflows/reusable-commit-emails-check.yml
     permissions:
       contents: read
 
   commit-msg-check:
     if: ${{ inputs.enable-commit-msg-check }}
     name: Commit Message Check
-    uses: ./.github/workflows/reusable-commit-msg-check.yml
+    uses: $/.github/workflows/reusable-commit-msg-check.yml
     with:
       extra-options: ${{ inputs.commit-msg-check-extra-options }}    
     permissions:
@@ -115,7 +145,7 @@ jobs:
   armor-checkers:
     if: ${{ inputs.enable-armor-checkers }}
     name: ARMOR Compatibility Checkers
-    uses: qualcomm/armor-checkers/.github/workflows/armor-checker.yml@v1
+    uses: qualcomm/armor-checkers/.github/workflows/armor-checker.yml@3a4325c6e3dfa433bafb193fd060ee69b0a8b98c # v1.1.4
     with:
       armor-checker-options: ${{ inputs.armor-checker-options }}
     permissions:

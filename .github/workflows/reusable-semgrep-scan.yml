@@ -14,7 +14,7 @@ permissions:
   
 jobs:
   run-semgrep-scan:
-    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.actor != 'dependabot[bot]' }}
+    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' }}
     name: Run Semgrep Scan
     runs-on: ubuntu-latest
 
@@ -26,22 +26,28 @@ jobs:
       SEMGREP_CLI_OPTIONS: ${{ inputs.semgrep-cli-options }}
 
     container:
-      image: semgrep/semgrep:1.125.0
+      image: semgrep/semgrep:1.125.0@sha256:16783c52158c4c874576f53579b42b3e793210546e2dfac4c5e49e18038ac383
       
     steps:
       - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
       - name: Checkout reusable workflow repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: qualcomm/qcom-reusable-workflows
+          # The commit this workflow runs from, so the rules and scripts match the
+          # workflow version the caller pinned instead of the default branch.
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           path: reusable-workflows
           persist-credentials: false
+          sparse-checkout: |
+            script
+            semgrep_rules
 
       - name: Configure git
         run: git config --global --add safe.directory "$(pwd)"
@@ -51,12 +57,16 @@ jobs:
           semgrep scan --sarif --output semgrep.sarif $SEMGREP_CLI_OPTIONS
       
       - name: Upload to Security Tab
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         if: ${{ always() && github.event.repository.visibility == 'public' }}
         with:
           sarif_file: semgrep.sarif
           category: semgrep
 
       - name: Fail on ERROR severity findings
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF: ${{ github.ref }}
         run: |
           python3 reusable-workflows/script/check_sarif_error.py semgrep.sarif

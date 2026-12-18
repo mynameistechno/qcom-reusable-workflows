@@ -18,18 +18,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
+          persist-credentials: false
       - name: Prepare action options
         id: prepare-options
         env:
           EXTRA_OPTIONS: ${{ inputs.extra-options || '{}' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          FIXED='{"base":"${{ github.event.pull_request.base.sha }}","head":"${{ github.event.pull_request.head.sha }}"}'
+          FIXED=$(jq -nc --arg base "$BASE_SHA" --arg head "$HEAD_SHA" '{base: $base, head: $head}')
           MERGED=$(printf '%s\n%s' "$EXTRA_OPTIONS" "$FIXED" | jq -sc '.[0] * .[1]')
           echo "options=$MERGED" >> "$GITHUB_OUTPUT"
       - name: Run Commit Message Check Action
-        uses: qualcomm/commit-msg-check-action@v3
+        uses: qualcomm/commit-msg-check-action@79e81656d5a42017ebbf430d7d3668d5b9c962db # v3.2
         with: ${{ fromJSON(steps.prepare-options.outputs.options) }}
